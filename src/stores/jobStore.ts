@@ -3,22 +3,31 @@ import { Job, JobEvent, JobId } from '../types/job';
 import { jobsService } from '../services/jobs';
 import { isTauri } from '../utils/platform';
 
+interface CompletedJobNotice {
+  id: JobId;
+  toolId?: string;
+  completedAt: number;
+}
+
 interface JobStore {
   jobs: Record<JobId, Job>;
   jobOrder: JobId[]; // for maintaining display order
   isLoading: boolean;
-  
+  lastCompletedJob: CompletedJobNotice | null;
+
   // Actions
   fetchInitialJobs: () => Promise<void>;
   setupEventBridge: () => Promise<() => void>; // Returns unlisten function
   handleEvent: (event: JobEvent) => void;
   cancelJob: (id: JobId) => Promise<void>;
+  dismissCompletedNotice: () => void;
 }
 
 export const useJobStore = create<JobStore>((set, get) => ({
   jobs: {},
   jobOrder: [],
   isLoading: true,
+  lastCompletedJob: null,
 
   fetchInitialJobs: async () => {
     try {
@@ -104,19 +113,28 @@ export const useJobStore = create<JobStore>((set, get) => ({
           };
           break;
 
-        case 'job_completed':
+        case 'job_completed': {
+          const existing = newJobs[event.id] || ({} as any);
           newJobs[event.id] = {
-            ...(newJobs[event.id] || ({} as any)),
+            ...existing,
             state: 'completed',
             completed_at: new Date().toISOString(),
             result: event.result,
             // Ensure progress shows 100% on completion
             progress: {
-              ...((newJobs[event.id] || ({} as any)).progress || {}),
+              ...(existing.progress || {}),
               overall_percent: 100,
             },
           };
-          break;
+          return {
+            jobs: newJobs,
+            lastCompletedJob: {
+              id: event.id,
+              toolId: existing.tool_id,
+              completedAt: Date.now(),
+            },
+          };
+        }
 
         case 'job_failed':
           newJobs[event.id] = {
@@ -146,5 +164,9 @@ export const useJobStore = create<JobStore>((set, get) => ({
     } catch (error) {
       console.error(`Failed to cancel job ${id}:`, error);
     }
-  }
+  },
+
+  dismissCompletedNotice: () => {
+    set({ lastCompletedJob: null });
+  },
 }));
