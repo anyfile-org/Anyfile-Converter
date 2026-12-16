@@ -30,6 +30,24 @@ export const BUILTIN_TOOLS: ToolMetadata[] = [
     requires_engine: "built_in",
   },
   {
+    id: "image.webp_to_png",
+    name: "WebP → PNG",
+    description: "Convert WebP image to PNG with lossless quality",
+    category: "image",
+    input_extensions: ["webp"],
+    output_extension: "png",
+    requires_engine: "built_in",
+  },
+  {
+    id: "image.webp_to_jpg",
+    name: "WebP → JPG",
+    description: "Convert WebP image to JPEG format",
+    category: "image",
+    input_extensions: ["webp"],
+    output_extension: "jpg",
+    requires_engine: "built_in",
+  },
+  {
     id: "image.to_avif",
     name: "Convert Image to AVIF",
     description: "Convert JPG, PNG, and WebP images to efficient AVIF",
@@ -98,6 +116,8 @@ const WEB_SUPPORTED_TOOL_IDS = new Set([
   "image.jpg_to_png",
   "image.png_to_jpg",
   "image.to_webp",
+  "image.webp_to_png",
+  "image.webp_to_jpg",
   "image.to_avif",
   "image.compress",
 ]);
