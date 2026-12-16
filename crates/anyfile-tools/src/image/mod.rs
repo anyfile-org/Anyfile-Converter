@@ -238,6 +238,12 @@ impl ImageToFormat {
             "image.to_webp",
             "Convert Image to WebP",
             "Convert JPG, PNG, or WebP images to WebP format.",
+            vec![
+                "jpg".to_string(),
+                "jpeg".to_string(),
+                "png".to_string(),
+                "webp".to_string(),
+            ],
             "webp",
             ImageFormat::WebP,
         )
@@ -248,8 +254,36 @@ impl ImageToFormat {
             "image.to_avif",
             "Convert Image to AVIF",
             "Convert JPG, PNG, or WebP images to AVIF format.",
+            vec![
+                "jpg".to_string(),
+                "jpeg".to_string(),
+                "png".to_string(),
+                "webp".to_string(),
+            ],
             "avif",
             ImageFormat::Avif,
+        )
+    }
+
+    pub fn webp_to_png() -> Self {
+        Self::new(
+            "image.webp_to_png",
+            "Convert WebP → PNG",
+            "Convert WebP images to lossless PNG format.",
+            vec!["webp".to_string()],
+            "png",
+            ImageFormat::Png,
+        )
+    }
+
+    pub fn webp_to_jpg() -> Self {
+        Self::new(
+            "image.webp_to_jpg",
+            "Convert WebP → JPG",
+            "Convert WebP images to JPEG format. Note: WebP transparency is lost.",
+            vec!["webp".to_string()],
+            "jpg",
+            ImageFormat::Jpeg,
         )
     }
 
@@ -257,6 +291,7 @@ impl ImageToFormat {
         id: &str,
         name: &str,
         description: &str,
+        input_extensions: Vec<String>,
         output_extension: &str,
         format: ImageFormat,
     ) -> Self {
@@ -266,12 +301,7 @@ impl ImageToFormat {
                 name: name.to_string(),
                 description: description.to_string(),
                 category: ToolCategory::Image,
-                input_extensions: vec![
-                    "jpg".to_string(),
-                    "jpeg".to_string(),
-                    "png".to_string(),
-                    "webp".to_string(),
-                ],
+                input_extensions,
                 output_extension: output_extension.to_string(),
                 requires_engine: EngineKind::BuiltIn,
             },
@@ -297,7 +327,7 @@ impl Tool for ImageToFormat {
                 .and_then(|value| value.to_str())
                 .unwrap_or("")
                 .to_ascii_lowercase();
-            if !matches!(extension.as_str(), "jpg" | "jpeg" | "png" | "webp") {
+            if !self.meta.input_extensions.iter().any(|ext| ext == &extension) {
                 return Err(ToolError::UnsupportedFormat(format!(
                     "Unsupported image format: .{extension}"
                 )));
@@ -534,6 +564,12 @@ mod tests {
             .unwrap();
     }
 
+    fn make_webp(path: &std::path::Path) {
+        image::DynamicImage::new_rgb8(32, 32)
+            .save_with_format(path, image::ImageFormat::WebP)
+            .unwrap();
+    }
+
     #[tokio::test]
     async fn jpg_to_png_converts_file() {
         let dir = tempdir().unwrap();
@@ -587,6 +623,93 @@ mod tests {
         let dir = tempdir().unwrap();
         let request = make_request(
             "image.jpg_to_png",
+            vec![PathBuf::from("test.png")],
+            dir.path().to_path_buf(),
+        );
+        assert!(tool.validate(&request).is_err());
+    }
+
+    #[tokio::test]
+    async fn image_to_webp_converts_png() {
+        let dir = tempdir().unwrap();
+        let input = dir.path().join("test.png");
+        make_png(&input);
+
+        let out_dir = dir.path().join("out");
+        let tool = ImageToFormat::webp();
+        let request = make_request("image.to_webp", vec![input], out_dir);
+
+        assert!(tool.validate(&request).is_ok());
+
+        let (tx, _rx) = tokio::sync::mpsc::channel(16);
+        let reporter = anyfile_core::progress::ProgressReporter::new(tx, uuid::Uuid::new_v4());
+        let cancel = CancellationToken::new();
+
+        let result = tool.execute(&request, reporter, cancel).await.unwrap();
+        assert_eq!(result.output_files.len(), 1);
+        assert!(result.output_files[0].exists());
+        assert_eq!(
+            result.output_files[0].extension().and_then(|e| e.to_str()),
+            Some("webp")
+        );
+    }
+
+    #[tokio::test]
+    async fn webp_to_png_converts_file() {
+        let dir = tempdir().unwrap();
+        let input = dir.path().join("test.webp");
+        make_webp(&input);
+
+        let out_dir = dir.path().join("out");
+        let tool = ImageToFormat::webp_to_png();
+        let request = make_request("image.webp_to_png", vec![input], out_dir);
+
+        assert!(tool.validate(&request).is_ok());
+
+        let (tx, _rx) = tokio::sync::mpsc::channel(16);
+        let reporter = anyfile_core::progress::ProgressReporter::new(tx, uuid::Uuid::new_v4());
+        let cancel = CancellationToken::new();
+
+        let result = tool.execute(&request, reporter, cancel).await.unwrap();
+        assert_eq!(result.output_files.len(), 1);
+        assert!(result.output_files[0].exists());
+        assert_eq!(
+            result.output_files[0].extension().and_then(|e| e.to_str()),
+            Some("png")
+        );
+    }
+
+    #[tokio::test]
+    async fn webp_to_jpg_converts_file() {
+        let dir = tempdir().unwrap();
+        let input = dir.path().join("test.webp");
+        make_webp(&input);
+
+        let out_dir = dir.path().join("out");
+        let tool = ImageToFormat::webp_to_jpg();
+        let request = make_request("image.webp_to_jpg", vec![input], out_dir);
+
+        assert!(tool.validate(&request).is_ok());
+
+        let (tx, _rx) = tokio::sync::mpsc::channel(16);
+        let reporter = anyfile_core::progress::ProgressReporter::new(tx, uuid::Uuid::new_v4());
+        let cancel = CancellationToken::new();
+
+        let result = tool.execute(&request, reporter, cancel).await.unwrap();
+        assert_eq!(result.output_files.len(), 1);
+        assert!(result.output_files[0].exists());
+        assert_eq!(
+            result.output_files[0].extension().and_then(|e| e.to_str()),
+            Some("jpg")
+        );
+    }
+
+    #[test]
+    fn webp_to_png_rejects_non_webp() {
+        let tool = ImageToFormat::webp_to_png();
+        let dir = tempdir().unwrap();
+        let request = make_request(
+            "image.webp_to_png",
             vec![PathBuf::from("test.png")],
             dir.path().to_path_buf(),
         );

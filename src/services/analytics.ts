@@ -3,6 +3,8 @@ export type TrackedOperation =
   | 'image.png_to_jpg'
   | 'image.compress'
   | 'image.to_webp'
+  | 'image.webp_to_png'
+  | 'image.webp_to_jpg'
   | 'image.to_avif'
   | 'image.demo_convert'
   | 'pdf.merge'

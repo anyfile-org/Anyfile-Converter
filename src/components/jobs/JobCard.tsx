@@ -9,6 +9,8 @@ const TOOL_NAMES: Record<string, string> = {
   'image.jpg_to_png': 'Convert JPG to PNG',
   'image.png_to_jpg': 'Convert PNG to JPG',
   'image.to_webp': 'Convert Image to WebP',
+  'image.webp_to_png': 'Convert WebP to PNG',
+  'image.webp_to_jpg': 'Convert WebP to JPG',
   'image.to_avif': 'Convert Image to AVIF',
   'image.compress': 'Compress Image',
   'pdf.merge': 'Merge PDFs',

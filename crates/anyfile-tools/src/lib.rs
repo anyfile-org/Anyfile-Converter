@@ -28,6 +28,8 @@ pub fn register_tools(registry: &mut ToolRegistry) {
     registry.register(image::JpgToPng::new());
     registry.register(image::PngToJpg::new());
     registry.register(image::ImageToFormat::webp());
+    registry.register(image::ImageToFormat::webp_to_png());
+    registry.register(image::ImageToFormat::webp_to_jpg());
     registry.register(image::ImageToFormat::avif());
     registry.register(image::ImageCompress::new());
 
