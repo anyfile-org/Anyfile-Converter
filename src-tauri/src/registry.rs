@@ -15,25 +15,39 @@ pub fn register_context_menu() -> Result<(), Box<dyn std::error::Error>> {
 
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
 
-    // ── JPG / JPEG → can convert to PNG or compress ──────────────────────────
+    // ── JPG / JPEG → can convert to PNG, WebP, or compress ───────────────────
     register_for_extensions(
         &hkcu,
         &[".jpg", ".jpeg"],
         &safe_exe_path,
         &[
             ("cmd1", "Convert to PNG", "image.jpg_to_png"),
-            ("cmd2", "Compress Image", "image.compress"),
+            ("cmd2", "Convert to WebP", "image.to_webp"),
+            ("cmd3", "Compress Image", "image.compress"),
         ],
     )?;
 
-    // ── PNG → can convert to JPG or compress ─────────────────────────────────
+    // ── PNG → can convert to JPG, WebP, or compress ──────────────────────────
     register_for_extensions(
         &hkcu,
         &[".png"],
         &safe_exe_path,
         &[
             ("cmd1", "Convert to JPG", "image.png_to_jpg"),
-            ("cmd2", "Compress Image", "image.compress"),
+            ("cmd2", "Convert to WebP", "image.to_webp"),
+            ("cmd3", "Compress Image", "image.compress"),
+        ],
+    )?;
+
+    // ── WebP → can convert to PNG, JPG, or AVIF ──────────────────────────────
+    register_for_extensions(
+        &hkcu,
+        &[".webp"],
+        &safe_exe_path,
+        &[
+            ("cmd1", "Convert to PNG", "image.webp_to_png"),
+            ("cmd2", "Convert to JPG", "image.webp_to_jpg"),
+            ("cmd3", "Convert to AVIF", "image.to_avif"),
         ],
     )?;
 

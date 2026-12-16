@@ -12,12 +12,16 @@ const IMAGE_FORMATS: Record<string, "png" | "jpg" | "webp" | "avif"> = {
   "image.jpg_to_png": "png",
   "image.png_to_jpg": "jpg",
   "image.to_webp": "webp",
+  "image.webp_to_png": "png",
+  "image.webp_to_jpg": "jpg",
   "image.to_avif": "avif",
 };
 const WEB_OPERATIONS: Record<string, TrackedOperation> = {
   "image.jpg_to_png": "image.jpg_to_png",
   "image.png_to_jpg": "image.png_to_jpg",
   "image.to_webp": "image.to_webp",
+  "image.webp_to_png": "image.webp_to_png",
+  "image.webp_to_jpg": "image.webp_to_jpg",
   "image.to_avif": "image.to_avif",
   "image.compress": "image.compress",
 };
