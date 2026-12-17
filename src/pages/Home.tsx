@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import DropZone from '../components/dropzone/DropZone';
+import DropZone, { DropZoneHandle } from '../components/dropzone/DropZone';
 import { getWebFile, jobsService } from '../services/jobs';
 import { Play, X, AlertCircle, Sliders, Trash2, Download, FileText } from 'lucide-react';
 import { useToolSelectionStore } from '../stores/toolSelectionStore';
@@ -11,8 +11,10 @@ let hasProcessedStartupArgs = false;
 
 export default function Home() {
   const navigate = useNavigate();
+  const dropZoneRef = useRef<DropZoneHandle>(null);
   const defaultOutputDir = useSettingsStore((state) => state.settings?.default_output_dir ?? '');
   const settingsLoaded = useSettingsStore((state) => state.settings !== null);
+
   const {
     selectedFiles,
     applicableTools,
@@ -31,14 +33,47 @@ export default function Home() {
   const [startPage, setStartPage] = useState<number>(1);
   const [endPage, setEndPage] = useState<number>(1);
 
+  // Handle Ctrl+O to open the file picker.
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+
+      // Don't interrupt typing in form fields or editable content.
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable ||
+          ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+      ) {
+        return;
+      }
+
+      if (event.ctrlKey && event.key.toLowerCase() === 'o') {
+        event.preventDefault();
+        dropZoneRef.current?.openFilePicker();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
+
+  // Process files passed to the application at startup.
   useEffect(() => {
     if (!isTauri() || !settingsLoaded) return;
+
     const checkStartupArgs = async () => {
       if (hasProcessedStartupArgs) return;
       hasProcessedStartupArgs = true;
+
       try {
         const { invoke } = await import('@tauri-apps/api/core');
-        const args = await invoke<{ file: string | null; tool: string | null }>('get_startup_args');
+        const args = await invoke<{ file: string | null; tool: string | null }>(
+          'get_startup_args',
+        );
+
         if (args.file && args.tool) {
           await jobsService.submit({
             tool_id: args.tool,
@@ -50,6 +85,7 @@ export default function Home() {
             },
             options: {},
           });
+
           navigate('/jobs');
         } else if (args.file) {
           loadToolsForFiles([args.file]);
@@ -58,6 +94,7 @@ export default function Home() {
         console.error('Failed to check startup args:', err);
       }
     };
+
     checkStartupArgs();
   }, [navigate, loadToolsForFiles, defaultOutputDir, settingsLoaded]);
 
@@ -67,6 +104,7 @@ export default function Home() {
 
   const handleRemoveFile = (indexToRemove: number) => {
     const updated = selectedFiles.filter((_, idx) => idx !== indexToRemove);
+
     if (updated.length === 0) {
       clearSelection();
     } else {
@@ -77,10 +115,12 @@ export default function Home() {
 
   const handleStart = async () => {
     if (!selectedToolId || selectedFiles.length === 0) return;
+
     setIsSubmitting(true);
     setSubmitError(null);
 
     const options: Record<string, unknown> = {};
+
     if (selectedToolId === 'image.compress') {
       options.jpeg_quality = compressQuality;
     } else if (selectedToolId === 'pdf.split') {
@@ -99,11 +139,14 @@ export default function Home() {
         },
         options,
       });
+
       clearSelection();
       navigate('/jobs');
     } catch (err: unknown) {
       console.error('Failed to submit job:', err);
-      setSubmitError(err instanceof Error ? err.message : 'Could not start the conversion.');
+      setSubmitError(
+        err instanceof Error ? err.message : 'Could not start the conversion.',
+      );
       setIsSubmitting(false);
     }
   };
@@ -142,13 +185,23 @@ export default function Home() {
         </div>
       )}
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: '1rem',
+        }}
+      >
         <div>
-          <h1 className="page-title" style={{ marginBottom: '0.25rem' }}>File Converter</h1>
+          <h1 className="page-title" style={{ marginBottom: '0.25rem' }}>
+            File Converter
+          </h1>
           <p className="text-muted" style={{ fontSize: '0.9rem' }}>
             Convert, compress, and process your files 100% locally with zero cloud uploads.
           </p>
         </div>
+
         {!isTauri() && (
           <Link to="/" className="btn btn-secondary" style={{ fontSize: '0.85rem' }}>
             ← Back to Landing Page
@@ -156,12 +209,30 @@ export default function Home() {
         )}
       </div>
 
-      {selectedFiles.length === 0 ? (
-        <DropZone onFilesSelected={handleFilesSelected} />
-      ) : (
+      <DropZone
+        ref={dropZoneRef}
+        onFilesSelected={handleFilesSelected}
+        isVisible={selectedFiles.length === 0}
+      />
+
+      {selectedFiles.length === 0 && (
+        <p
+          className="text-muted"
+          style={{ textAlign: 'center', fontSize: '0.8rem', marginTop: '-0.5rem' }}
+        >
+          Press <kbd>Ctrl</kbd> + <kbd>O</kbd> to browse files
+        </p>
+      )}
+
+      {selectedFiles.length > 0 && (
         <div
           className="glass-panel animate-fade-in"
-          style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}
+          style={{
+            padding: '1.5rem',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '1.5rem',
+          }}
         >
           {/* Header */}
           <div
@@ -190,6 +261,7 @@ export default function Home() {
             {selectedFiles.map((file, idx) => {
               const displayName =
                 getWebFile(file)?.name ?? file.replace(/\\/g, '/').split('/').pop() ?? file;
+
               return (
                 <div
                   key={`${file}-${idx}`}
@@ -205,12 +277,29 @@ export default function Home() {
                     borderRadius: '6px',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', overflow: 'hidden' }}>
-                    <FileText size={16} style={{ color: 'var(--primary-accent)', flexShrink: 0 }} />
-                    <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.5rem',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <FileText
+                      size={16}
+                      style={{ color: 'var(--primary-accent)', flexShrink: 0 }}
+                    />
+                    <span
+                      style={{
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
                       {displayName}
                     </span>
                   </div>
+
                   <button
                     onClick={() => handleRemoveFile(idx)}
                     title="Remove file"
@@ -224,7 +313,9 @@ export default function Home() {
                       alignItems: 'center',
                     }}
                     onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--error)')}
-                    onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-muted)')}
+                    onMouseLeave={(e) =>
+                      (e.currentTarget.style.color = 'var(--text-muted)')
+                    }
                   >
                     <Trash2 size={15} />
                   </button>
@@ -251,6 +342,7 @@ export default function Home() {
               <span>{error}</span>
             </div>
           )}
+
           {submitError && (
             <div
               role="alert"
@@ -269,7 +361,10 @@ export default function Home() {
           {/* Tool selection */}
           {!error && applicableTools.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-              <label style={{ fontWeight: 500, color: 'var(--text-muted)' }}>Choose Operation:</label>
+              <label style={{ fontWeight: 500, color: 'var(--text-muted)' }}>
+                Choose Operation:
+              </label>
+
               <div
                 style={{
                   display: 'grid',
@@ -292,12 +387,17 @@ export default function Home() {
                         selectedToolId === tool.id
                           ? 'rgba(239, 68, 68, 0.12)'
                           : 'var(--bg-surface)',
-                      boxShadow: selectedToolId === tool.id ? '0 0 15px rgba(239, 68, 68, 0.2)' : 'none',
+                      boxShadow:
+                        selectedToolId === tool.id
+                          ? '0 0 15px rgba(239, 68, 68, 0.2)'
+                          : 'none',
                       transition: 'all 0.15s ease',
                     }}
                     onClick={() => setSelectedToolId(tool.id)}
                   >
-                    <div style={{ fontWeight: 600, marginBottom: '0.25rem' }}>{tool.name}</div>
+                    <div style={{ fontWeight: 600, marginBottom: '0.25rem' }}>
+                      {tool.name}
+                    </div>
                     <div className="text-muted" style={{ fontSize: '0.85rem' }}>
                       {tool.description}
                     </div>
@@ -327,10 +427,18 @@ export default function Home() {
                   alignItems: 'center',
                 }}
               >
-                <label style={{ fontWeight: 500, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <label
+                  style={{
+                    fontWeight: 500,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                  }}
+                >
                   <Sliders size={16} style={{ color: 'var(--primary-accent)' }} />
                   JPEG Quality
                 </label>
+
                 <span
                   style={{
                     fontWeight: 700,
@@ -371,8 +479,8 @@ export default function Home() {
                   {compressQuality < 40
                     ? '⚠️ Heavy compression'
                     : compressQuality < 70
-                    ? '✅ Balanced'
-                    : '📷 High quality'}
+                      ? '✅ Balanced'
+                      : '📷 High quality'}
                 </span>
                 <span>Best quality (95%)</span>
               </div>
@@ -392,13 +500,28 @@ export default function Home() {
                 gap: '0.75rem',
               }}
             >
-              <label style={{ fontWeight: 500, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <label
+                style={{
+                  fontWeight: 500,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                }}
+              >
                 <FileText size={16} style={{ color: 'var(--primary-accent)' }} />
                 Page Range to Extract
               </label>
+
               <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
                 <div style={{ flex: 1 }}>
-                  <label style={{ fontSize: '0.8rem', color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>
+                  <label
+                    style={{
+                      fontSize: '0.8rem',
+                      color: 'var(--text-muted)',
+                      display: 'block',
+                      marginBottom: '0.25rem',
+                    }}
+                  >
                     Start Page
                   </label>
                   <input
@@ -406,12 +529,22 @@ export default function Home() {
                     min={1}
                     className="input-field"
                     value={startPage}
-                    onChange={(e) => setStartPage(Math.max(1, parseInt(e.target.value) || 1))}
+                    onChange={(e) =>
+                      setStartPage(Math.max(1, parseInt(e.target.value) || 1))
+                    }
                     style={{ padding: '0.5rem 0.75rem' }}
                   />
                 </div>
+
                 <div style={{ flex: 1 }}>
-                  <label style={{ fontSize: '0.8rem', color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>
+                  <label
+                    style={{
+                      fontSize: '0.8rem',
+                      color: 'var(--text-muted)',
+                      display: 'block',
+                      marginBottom: '0.25rem',
+                    }}
+                  >
                     End Page
                   </label>
                   <input
@@ -419,7 +552,9 @@ export default function Home() {
                     min={startPage}
                     className="input-field"
                     value={endPage}
-                    onChange={(e) => setEndPage(Math.max(startPage, parseInt(e.target.value) || startPage))}
+                    onChange={(e) =>
+                      setEndPage(Math.max(startPage, parseInt(e.target.value) || startPage))
+                    }
                     style={{ padding: '0.5rem 0.75rem' }}
                   />
                 </div>
