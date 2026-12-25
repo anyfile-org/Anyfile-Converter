@@ -86,6 +86,12 @@ pub struct JobResult {
     pub duration_ms: u64,
     /// Files that failed within an otherwise-successful batch.
     pub per_file_errors: Vec<PerFileError>,
+    /// Combined size of input files in bytes, when available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_size_bytes: Option<u64>,
+    /// Combined size of output files in bytes, when available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_size_bytes: Option<u64>,
 }
 
 /// A fatal job-level error.

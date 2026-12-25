@@ -25,6 +25,8 @@ export interface JobResult {
   output_files: string[];
   duration_ms: number;
   per_file_errors: PerFileError[];
+  input_size_bytes?: number;
+  output_size_bytes?: number;
 }
 
 export interface JobError {

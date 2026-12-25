@@ -18,6 +18,31 @@ const TOOL_NAMES: Record<string, string> = {
   'video.extract_audio': 'Extract Audio',
 };
 
+const formatBytes = (bytes: number): string => {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${bytes} B`;
+};
+
+const getSizeSummary = (result: Job['result']): string | null => {
+  if (
+    !result ||
+    result.input_size_bytes === undefined ||
+    result.output_size_bytes === undefined ||
+    result.input_size_bytes <= 0
+  ) {
+    return null;
+  }
+  const input = result.input_size_bytes;
+  const output = result.output_size_bytes;
+  const saved = input - output;
+  if (saved > 0) {
+    const pct = Math.round((saved / input) * 100);
+    return `Saved ${formatBytes(saved)} (${pct}% smaller) • ${formatBytes(input)} → ${formatBytes(output)}`;
+  }
+  return `${formatBytes(input)} → ${formatBytes(output)}`;
+};
+
 interface JobCardProps {
   job: Job;
 }
@@ -82,6 +107,7 @@ export default function JobCard({ job }: JobCardProps) {
   const currentFile = job.progress?.current_file || 'Processing…';
   const filesDone = job.progress?.files_done ?? 0;
   const filesTotal = job.progress?.files_total ?? job.input_files.length;
+  const sizeSummary = job.state === 'completed' ? getSizeSummary(job.result) : null;
 
   return (
     <div className="glass-panel p-5 mb-4" style={{ padding: '1.25rem', marginBottom: '1rem' }}>
@@ -107,6 +133,11 @@ export default function JobCard({ job }: JobCardProps) {
               {job.input_files.length} file{job.input_files.length !== 1 ? 's' : ''}
               {job.started_at && ` • Started at ${new Date(job.started_at).toLocaleTimeString()}`}
             </div>
+            {sizeSummary && (
+              <div className="text-muted" style={{ fontSize: '0.82rem', marginTop: '0.15rem' }}>
+                {sizeSummary}
+              </div>
+            )}
           </div>
         </div>
 
