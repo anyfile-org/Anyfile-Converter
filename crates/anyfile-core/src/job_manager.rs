@@ -1,4 +1,4 @@
-use std::{collections::HashMap, sync::Arc, time::Instant};
+use std::{collections::HashMap, path::PathBuf, sync::Arc, time::Instant};
 
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
@@ -198,6 +198,9 @@ impl JobManager {
                 }
             });
 
+            // Snapshot input size before execution in case a tool overwrites in place.
+            let input_size_bytes = total_file_size(&request.input_files);
+
             // Execute the tool
             let start = Instant::now();
             let result = tool.execute(&request, reporter, cancel_token.clone()).await;
@@ -212,10 +215,13 @@ impl JobManager {
 
                     match result {
                         Ok(output) => {
+                            let output_size_bytes = total_file_size(&output.output_files);
                             let job_result = JobResult {
                                 output_files: output.output_files,
                                 duration_ms,
                                 per_file_errors: output.per_file_errors,
+                                input_size_bytes,
+                                output_size_bytes,
                             };
                             job.state = JobState::Completed;
                             job.progress.overall_percent = 100;
@@ -309,5 +315,42 @@ impl JobManager {
         if let Some(job_arc) = jobs.read().await.get(&id) {
             job_arc.write().await.state = state;
         }
+    }
+}
+
+fn total_file_size(paths: &[PathBuf]) -> Option<u64> {
+    let mut total: u64 = 0;
+    let mut found = false;
+    for path in paths {
+        if let Ok(meta) = std::fs::metadata(path) {
+            total = total.saturating_add(meta.len());
+            found = true;
+        }
+    }
+    found.then_some(total)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn total_file_size_sums_existing_files_and_skips_missing() {
+        let dir = std::env::temp_dir().join(format!("anyfile-size-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("a.bin");
+        let b = dir.join("b.bin");
+        let missing = dir.join("missing.bin");
+        std::fs::write(&a, vec![0u8; 100]).unwrap();
+        std::fs::write(&b, vec![0u8; 250]).unwrap();
+
+        assert_eq!(
+            total_file_size(&[a.clone(), b.clone(), missing.clone()]),
+            Some(350)
+        );
+        assert_eq!(total_file_size(&[missing]), None);
+        assert_eq!(total_file_size(&[]), None);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
