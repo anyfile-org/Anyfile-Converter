@@ -14,6 +14,8 @@ pub enum NamingPattern {
     AppendSuffix(String),
     /// Uses a fixed base name with a counter for batches: `output_001.png`
     Numbered { base: String },
+    /// Uses a user-provided base name while preserving the target extension.
+    CustomName(String),
 }
 
 /// Configuration for where and how output files are written.
@@ -66,6 +68,14 @@ impl OutputPath {
             NamingPattern::Numbered { base } => {
                 format!("{}_{:03}.{}", base, index + 1, output_extension)
             }
+            NamingPattern::CustomName(name) => {
+                let name = Path::new(name)
+                    .file_stem()
+                    .and_then(|value| value.to_str())
+                    .filter(|value| !value.trim().is_empty())
+                    .unwrap_or(stem);
+                format!("{}.{}", name, output_extension)
+            }
         };
 
         // If no explicit output directory is set, save next to the input file
@@ -101,5 +111,49 @@ impl OutputPath {
         }
 
         Ok(OutputPath { path })
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn custom_name_preserves_target_extension() {
+        let config = OutputConfig {
+            directory: PathBuf::from("converted"),
+            overwrite: false,
+            naming: NamingPattern::CustomName("my-converted-file.jpg".to_string()),
+        };
+
+        let output = OutputPath::resolve(
+            &config,
+            Path::new("original.png"),
+            "webp",
+            0,
+        )
+        .expect("custom output path should resolve");
+
+        assert_eq!(output.path, PathBuf::from("converted/my-converted-file.webp"));
+    }
+
+    #[test]
+    fn custom_name_uses_input_stem_when_blank() {
+        let config = OutputConfig {
+            directory: PathBuf::from("converted"),
+            overwrite: false,
+            naming: NamingPattern::CustomName("   ".to_string()),
+        };
+
+        let output = OutputPath::resolve(
+            &config,
+            Path::new("original.png"),
+            "webp",
+            0,
+        )
+        .expect("blank custom name should fall back to input stem");
+
+        assert_eq!(output.path, PathBuf::from("converted/original.webp"));
     }
 }
