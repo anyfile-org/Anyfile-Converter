@@ -38,7 +38,8 @@ export interface OutputConfig {
   naming:
     | "same_name_new_extension"
     | { append_suffix: string }
-    | { numbered: { base: string } };
+    | { numbered: { base: string } }
+    | { custom_name: string };
 }
 
 export interface JobRequest {

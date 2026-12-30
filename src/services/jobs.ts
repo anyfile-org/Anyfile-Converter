@@ -184,6 +184,19 @@ async function processWebImageJob(job: Job) {
         }
         if (isWebJobCancelled(job)) return;
         let outputName = result.fileName;
+        if (job.output_config.naming && typeof job.output_config.naming === "object" &&
+            "custom_name" in job.output_config.naming) {
+          const requestedName = job.output_config.naming.custom_name.trim();
+          if (requestedName) {
+            const safeBaseName = requestedName.replace(/[\\/:*?"<>|]/g, "_").replace(/\.+$/g, "");
+            if (safeBaseName) {
+              const extension = result.fileName.includes(".")
+                ? result.fileName.slice(result.fileName.lastIndexOf("."))
+                : "";
+              outputName = `${safeBaseName}${extension}`;
+            }
+          }
+        }
         if (outputNames.has(outputName)) {
           const extensionIndex = outputName.lastIndexOf(".");
           const stem = extensionIndex > 0 ? outputName.slice(0, extensionIndex) : outputName;

@@ -30,6 +30,7 @@ export default function Home() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [startPage, setStartPage] = useState<number>(1);
   const [endPage, setEndPage] = useState<number>(1);
+  const [customOutputName, setCustomOutputName] = useState('');
 
   useEffect(() => {
     if (!isTauri() || !settingsLoaded) return;
@@ -62,10 +63,12 @@ export default function Home() {
   }, [navigate, loadToolsForFiles, defaultOutputDir, settingsLoaded]);
 
   const handleFilesSelected = (paths: string[]) => {
+    setCustomOutputName('');
     loadToolsForFiles(paths);
   };
 
   const handleRemoveFile = (indexToRemove: number) => {
+    setCustomOutputName('');
     const updated = selectedFiles.filter((_, idx) => idx !== indexToRemove);
     if (updated.length === 0) {
       clearSelection();
@@ -95,7 +98,10 @@ export default function Home() {
         output_config: {
           directory: defaultOutputDir,
           overwrite: false,
-          naming: 'same_name_new_extension',
+          naming:
+            selectedFiles.length === 1 && customOutputName.trim()
+              ? { custom_name: customOutputName.trim() }
+              : 'same_name_new_extension',
         },
         options,
       });
@@ -424,6 +430,38 @@ export default function Home() {
                   />
                 </div>
               </div>
+            </div>
+          )}
+
+          {/* Custom output name — only available for single-file jobs */}
+          {selectedFiles.length === 1 && (
+            <div
+              style={{
+                padding: '1rem',
+                background: 'rgba(239,68,68,0.06)',
+                border: '1px solid rgba(239,68,68,0.2)',
+                borderRadius: '8px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.5rem',
+              }}
+            >
+              <label htmlFor="custom-output-name" style={{ fontWeight: 500 }}>
+                Output file name (optional)
+              </label>
+              <input
+                id="custom-output-name"
+                type="text"
+                className="input-field"
+                value={customOutputName}
+                onChange={(e) => setCustomOutputName(e.target.value)}
+                placeholder="Enter a custom file name"
+                maxLength={180}
+                style={{ padding: '0.65rem 0.75rem' }}
+              />
+              <span className="text-muted" style={{ fontSize: '0.8rem' }}>
+                The converted file keeps its correct extension. Leave blank to use the original name.
+              </span>
             </div>
           )}
 
