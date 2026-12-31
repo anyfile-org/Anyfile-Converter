@@ -22,6 +22,30 @@ interface JobCardProps {
   job: Job;
 }
 
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+function formatSizeSummary(inputBytes?: number, outputBytes?: number): string | null {
+  if (inputBytes === undefined || outputBytes === undefined || inputBytes <= 0) {
+    return null;
+  }
+  const range = `${formatBytes(inputBytes)} → ${formatBytes(outputBytes)}`;
+  if (outputBytes < inputBytes) {
+    const saved = inputBytes - outputBytes;
+    const pct = Math.round((saved / inputBytes) * 100);
+    return `${range} • Saved ${formatBytes(saved)} (${pct}% smaller)`;
+  }
+  if (outputBytes === inputBytes) {
+    return `${range} (0% change)`;
+  }
+  const pct = Math.round(((outputBytes - inputBytes) / inputBytes) * 100);
+  return `${range} (+${pct}% larger)`;
+}
+
 export default function JobCard({ job }: JobCardProps) {
   const cancelJob = useJobStore((state) => state.cancelJob);
   const [isCancelling, setIsCancelling] = useState(false);
@@ -82,6 +106,10 @@ export default function JobCard({ job }: JobCardProps) {
   const currentFile = job.progress?.current_file || 'Processing…';
   const filesDone = job.progress?.files_done ?? 0;
   const filesTotal = job.progress?.files_total ?? job.input_files.length;
+  const sizeSummary =
+    job.state === 'completed'
+      ? formatSizeSummary(job.result?.input_size_bytes, job.result?.output_size_bytes)
+      : null;
 
   return (
     <div className="glass-panel p-5 mb-4" style={{ padding: '1.25rem', marginBottom: '1rem' }}>
@@ -107,6 +135,14 @@ export default function JobCard({ job }: JobCardProps) {
               {job.input_files.length} file{job.input_files.length !== 1 ? 's' : ''}
               {job.started_at && ` • Started at ${new Date(job.started_at).toLocaleTimeString()}`}
             </div>
+            {sizeSummary && (
+              <div
+                className="text-muted"
+                style={{ fontSize: '0.82rem', marginTop: '0.2rem', color: 'var(--success)' }}
+              >
+                {sizeSummary}
+              </div>
+            )}
           </div>
         </div>
 

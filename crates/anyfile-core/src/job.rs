@@ -86,6 +86,12 @@ pub struct JobResult {
     pub duration_ms: u64,
     /// Files that failed within an otherwise-successful batch.
     pub per_file_errors: Vec<PerFileError>,
+    /// Total size of all input files in bytes.
+    #[serde(default)]
+    pub input_size_bytes: u64,
+    /// Total size of all output files in bytes.
+    #[serde(default)]
+    pub output_size_bytes: u64,
 }
 
 /// A fatal job-level error.
