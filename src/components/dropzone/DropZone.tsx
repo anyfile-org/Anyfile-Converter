@@ -1,23 +1,39 @@
-import { useState, useEffect, useRef, DragEvent, ChangeEvent } from 'react';
+import {
+  useState,
+  useEffect,
+  useRef,
+  useImperativeHandle,
+  forwardRef,
+} from 'react';
+import type { DragEvent, ChangeEvent } from 'react';
 import { UploadCloud, Plus } from 'lucide-react';
 import { isTauri } from '../../utils/platform';
 import { registerWebFile } from '../../services/jobs';
 
-interface DropZoneProps {
-  onFilesSelected: (files: string[]) => void;
+export interface DropZoneHandle {
+  openFilePicker: () => void;
 }
 
-export default function DropZone({ onFilesSelected }: DropZoneProps) {
+interface DropZoneProps {
+  onFilesSelected: (files: string[]) => void;
+  isVisible: boolean;
+}
+
+const DropZone = forwardRef<DropZoneHandle, DropZoneProps>(function DropZone(
+  { onFilesSelected, isVisible },
+  ref,
+) {
   const [isDragging, setIsDragging] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const callbackRef = useRef(onFilesSelected);
+
   useEffect(() => {
     callbackRef.current = onFilesSelected;
   });
 
-  // Register Tauri native drag-drop listeners if inside desktop
+  // Register Tauri native drag-drop listeners if inside desktop.
   useEffect(() => {
     if (!isTauri()) return;
 
@@ -29,12 +45,16 @@ export default function DropZone({ onFilesSelected }: DropZoneProps) {
       try {
         const { listen } = await import('@tauri-apps/api/event');
 
-        unlistenDrop = await listen<{ paths: string[] }>('tauri://drag-drop', (event) => {
-          setIsDragging(false);
-          if (event.payload.paths && event.payload.paths.length > 0) {
-            callbackRef.current(event.payload.paths);
-          }
-        });
+        unlistenDrop = await listen<{ paths: string[] }>(
+          'tauri://drag-drop',
+          (event) => {
+            setIsDragging(false);
+
+            if (event.payload.paths && event.payload.paths.length > 0) {
+              callbackRef.current(event.payload.paths);
+            }
+          },
+        );
 
         unlistenHover = await listen('tauri://drag-enter', () => {
           setIsDragging(true);
@@ -57,7 +77,7 @@ export default function DropZone({ onFilesSelected }: DropZoneProps) {
     };
   }, []);
 
-  // Standard HTML5 drag-and-drop handlers for web mode and browser fallback
+  // Standard HTML5 drag-and-drop handlers for web mode and browser fallback.
   const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
@@ -78,9 +98,11 @@ export default function DropZone({ onFilesSelected }: DropZoneProps) {
     if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       const files = Array.from(e.dataTransfer.files);
       const names: string[] = [];
+
       files.forEach((file) => {
         names.push(registerWebFile(file));
       });
+
       callbackRef.current(names);
     }
   };
@@ -89,46 +111,70 @@ export default function DropZone({ onFilesSelected }: DropZoneProps) {
     if (e.target.files && e.target.files.length > 0) {
       const files = Array.from(e.target.files);
       const names: string[] = [];
+
       files.forEach((file) => {
         names.push(registerWebFile(file));
       });
+
       callbackRef.current(names);
-      // Reset input value so same files can be re-selected if desired
+
+      // Reset input value so the same files can be re-selected if desired.
       e.target.value = '';
     }
   };
 
+  // Open the existing native file picker or browser file input.
   const openFilePicker = async () => {
     setDialogError(null);
+
     if (isTauri()) {
       try {
         const { open } = await import('@tauri-apps/plugin-dialog');
         const selected = await open({ multiple: true });
+
         if (selected) {
           const paths = Array.isArray(selected) ? selected : [selected];
           callbackRef.current(paths);
         }
       } catch (err) {
         console.error('Tauri open dialog failed:', err);
-        setDialogError(err instanceof Error ? err.message : 'Could not open the file picker.');
+        setDialogError(
+          err instanceof Error
+            ? err.message
+            : 'Could not open the file picker.',
+        );
       }
+
       return;
     }
 
     fileInputRef.current?.click();
   };
 
+  // Expose the file picker to the parent Home component.
+  useImperativeHandle(
+    ref,
+    () => ({
+      openFilePicker,
+    }),
+    [openFilePicker],
+  );
+
   return (
     <div
       style={{
+        display: isVisible ? 'flex' : 'none',
         minHeight: '300px',
         borderStyle: isDragging ? 'solid' : 'dashed',
-        borderColor: isDragging ? 'var(--primary-accent)' : 'var(--border-light)',
+        borderColor: isDragging
+          ? 'var(--primary-accent)'
+          : 'var(--border-light)',
         borderWidth: '2px',
         borderRadius: 'var(--radius-md)',
-        background: isDragging ? 'rgba(239,68,68,0.06)' : 'var(--bg-surface)',
+        background: isDragging
+          ? 'rgba(239,68,68,0.06)'
+          : 'var(--bg-surface)',
         backdropFilter: 'var(--glass-blur)',
-        display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
@@ -165,9 +211,11 @@ export default function DropZone({ onFilesSelected }: DropZoneProps) {
       >
         <UploadCloud size={40} />
       </div>
+
       <h3 style={{ fontSize: '1.5rem', fontWeight: 600, marginBottom: '0.5rem' }}>
         Drop files here
       </h3>
+
       <p className="text-muted" style={{ marginBottom: '2rem' }}>
         or click to browse your computer
       </p>
@@ -186,11 +234,21 @@ export default function DropZone({ onFilesSelected }: DropZoneProps) {
       <p className="text-muted" style={{ fontSize: '0.85rem', marginTop: '2rem' }}>
         Your files never leave your device. 100% private.
       </p>
+
       {dialogError && (
-        <p role="alert" style={{ color: 'var(--error)', fontSize: '0.85rem', marginTop: '1rem' }}>
+        <p
+          role="alert"
+          style={{
+            color: 'var(--error)',
+            fontSize: '0.85rem',
+            marginTop: '1rem',
+          }}
+        >
           Could not open the file picker: {dialogError}
         </p>
       )}
     </div>
   );
-}
+});
+
+export default DropZone;
