@@ -327,7 +327,12 @@ impl Tool for ImageToFormat {
                 .and_then(|value| value.to_str())
                 .unwrap_or("")
                 .to_ascii_lowercase();
-            if !self.meta.input_extensions.iter().any(|ext| ext == &extension) {
+            if !self
+                .meta
+                .input_extensions
+                .iter()
+                .any(|ext| ext == &extension)
+            {
                 return Err(ToolError::UnsupportedFormat(format!(
                     "Unsupported image format: .{extension}"
                 )));
