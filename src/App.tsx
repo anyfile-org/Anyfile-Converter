@@ -9,6 +9,7 @@ import Settings from "./pages/Settings";
 import About from "./pages/About";
 import Landing from "./pages/Landing";
 import Admin from "./pages/Admin";
+import JobCompletionToast from "./components/layout/JobCompletionToast";
 import { isTauri } from "./utils/platform";
 
 function App() {
@@ -38,7 +39,8 @@ function App() {
   const inTauri = isTauri();
 
   return (
-    <Routes>
+    <>
+      <Routes>
       {/* If in Tauri desktop app, root goes directly to desktop converter */}
       {inTauri ? (
         <Route path="/" element={<Layout />}>
@@ -69,6 +71,8 @@ function App() {
       {/* Fallback */}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    <JobCompletionToast />
+    </>
   );
 }
 
