@@ -26,6 +26,7 @@ Whether you need a **free image converter, offline PDF merger, or video audio ex
 - Convert images between formats
 - Convert images to WebP and AVIF
 - Merge and split PDFs
+- Convert multiple JPG, PNG, WebP, or AVIF images into a PDF
 - Extract audio from video
 - Create and extract archives
 - Lightning fast native UI powered by React and Vanilla CSS
@@ -65,6 +66,7 @@ Most file conversion tools are web apps that upload your files to third-party se
 |---|---|
 | Merge PDFs | ✅ v1.0 |
 | Split / extract pages | ✅ v1.0 |
+| Images to PDF | ✅ Added |
 | Compress PDF | 📋 Planned |
 
 ### Video

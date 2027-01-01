@@ -222,3 +222,127 @@ impl Tool for PdfSplit {
         })
     }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Images to PDF
+// ─────────────────────────────────────────────────────────────────────────────
+
+pub struct ImagesToPdf {
+    meta: ToolMetadata,
+    engine: PdfEngine,
+}
+
+impl Default for ImagesToPdf {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ImagesToPdf {
+    pub fn new() -> Self {
+        Self {
+            meta: ToolMetadata {
+                id: "pdf.images_to_pdf".to_string(),
+                name: "Images to PDF".to_string(),
+                description: "Combine JPG, PNG, WebP, or AVIF images into a PDF, one image per page.".to_string(),
+                category: ToolCategory::Pdf,
+                input_extensions: vec![
+                    "jpg".to_string(),
+                    "jpeg".to_string(),
+                    "png".to_string(),
+                    "webp".to_string(),
+                    "avif".to_string(),
+                ],
+                output_extension: "pdf".to_string(),
+                requires_engine: EngineKind::BuiltIn,
+            },
+            engine: PdfEngine::new(),
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl Tool for ImagesToPdf {
+    fn metadata(&self) -> &ToolMetadata {
+        &self.meta
+    }
+
+    fn validate(&self, request: &JobRequest) -> Result<(), ToolError> {
+        if request.input_files.is_empty() {
+            return Err(ToolError::NoInputFiles);
+        }
+
+        for path in &request.input_files {
+            let ext = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("")
+                .to_lowercase();
+            if !["jpg", "jpeg", "png", "webp", "avif"].contains(&ext.as_str()) {
+                return Err(ToolError::UnsupportedFormat(format!(
+                    "Images to PDF does not support .{ext} files"
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    async fn execute(
+        &self,
+        request: &JobRequest,
+        progress: ProgressReporter,
+        cancel: CancellationToken,
+    ) -> Result<JobOutput, ToolError> {
+        if cancel.is_cancelled() {
+            return Err(ToolError::Cancelled);
+        }
+
+        progress.set_percent(10, Some("Validating images…"));
+
+        let mut validated = Vec::new();
+        for input in &request.input_files {
+            let path = validate_input_path(input)
+                .map_err(|e| ToolError::ProcessingFailed(e.to_string()))?;
+            validated.push(path);
+        }
+
+        let fs_config = FsOutputConfig::from(&request.output_config);
+        let output_path = if validated.len() == 1 {
+            OutputPath::resolve(&fs_config, &validated[0], "pdf", 0)
+                .map_err(|e| ToolError::OutputError(e.to_string()))?
+                .path
+        } else {
+            let output_dir = if fs_config.directory.as_os_str().is_empty() {
+                validated[0]
+                    .parent()
+                    .map(|p| p.to_path_buf())
+                    .unwrap_or_else(|| std::path::PathBuf::from("."))
+            } else {
+                fs_config.directory.clone()
+            };
+            let mut output = output_dir.join("images.pdf");
+            if !fs_config.overwrite {
+                let mut counter = 1u32;
+                while output.exists() {
+                    output = output_dir.join(format!("images_{counter}.pdf"));
+                    counter += 1;
+                }
+            }
+            output
+        };
+
+        progress.set_percent(30, Some("Creating PDF pages…"));
+
+        let refs: Vec<&std::path::Path> = validated.iter().map(|p| p.as_path()).collect();
+        self.engine
+            .images_to_pdf(&refs, &output_path)
+            .map_err(|e| ToolError::ProcessingFailed(e.to_string()))?;
+
+        progress.set_percent(100, None);
+
+        Ok(JobOutput {
+            output_files: vec![output_path],
+            per_file_errors: vec![],
+        })
+    }
+}

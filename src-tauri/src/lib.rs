@@ -11,6 +11,7 @@
 
 pub mod analytics;
 mod commands;
+#[cfg(windows)]
 pub mod registry;
 
 use std::sync::Arc;
@@ -71,6 +72,7 @@ pub fn run() {
         ])
         .setup(|app| {
             // Register Windows context menu (silently ignore errors if not admin/supported)
+            #[cfg(windows)]
             if let Err(e) = registry::register_context_menu() {
                 tracing::warn!("Failed to register context menu: {}", e);
             }
