@@ -6,6 +6,7 @@ import { Play, X, AlertCircle, Sliders, Trash2, Download, FileText } from 'lucid
 import { useToolSelectionStore } from '../stores/toolSelectionStore';
 import { useSettingsStore } from '../stores/settingsStore';
 import { isTauri } from '../utils/platform';
+import { parsePageRange } from '../utils/pageRange';
 
 let hasProcessedStartupArgs = false;
 
@@ -30,8 +31,7 @@ export default function Home() {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [startPage, setStartPage] = useState<number>(1);
-  const [endPage, setEndPage] = useState<number>(1);
+  const [pageRange, setPageRange] = useState('1');
 
   // Handle Ctrl+O to open the file picker.
   useEffect(() => {
@@ -124,8 +124,13 @@ export default function Home() {
     if (selectedToolId === 'image.compress') {
       options.jpeg_quality = compressQuality;
     } else if (selectedToolId === 'pdf.split') {
-      options.start_page = Number(startPage);
-      options.end_page = Number(endPage);
+      try {
+        options.pages = parsePageRange(pageRange);
+      } catch (err) {
+        setSubmitError(err instanceof Error ? err.message : 'Invalid page range.');
+        setIsSubmitting(false);
+        return;
+      }
     }
 
     try {
@@ -487,7 +492,7 @@ export default function Home() {
             </div>
           )}
 
-          {/* PDF Split Options — page range inputs */}
+          {/* PDF Split Options — page selection such as 1-3, 5, 7-9 */}
           {selectedToolId === 'pdf.split' && (
             <div
               style={{
@@ -501,6 +506,7 @@ export default function Home() {
               }}
             >
               <label
+                htmlFor="pdf-page-range"
                 style={{
                   fontWeight: 500,
                   display: 'flex',
@@ -509,56 +515,22 @@ export default function Home() {
                 }}
               >
                 <FileText size={16} style={{ color: 'var(--primary-accent)' }} />
-                Page Range to Extract
+                Pages to Extract
               </label>
-
-              <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
-                <div style={{ flex: 1 }}>
-                  <label
-                    style={{
-                      fontSize: '0.8rem',
-                      color: 'var(--text-muted)',
-                      display: 'block',
-                      marginBottom: '0.25rem',
-                    }}
-                  >
-                    Start Page
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    className="input-field"
-                    value={startPage}
-                    onChange={(e) =>
-                      setStartPage(Math.max(1, parseInt(e.target.value) || 1))
-                    }
-                    style={{ padding: '0.5rem 0.75rem' }}
-                  />
-                </div>
-
-                <div style={{ flex: 1 }}>
-                  <label
-                    style={{
-                      fontSize: '0.8rem',
-                      color: 'var(--text-muted)',
-                      display: 'block',
-                      marginBottom: '0.25rem',
-                    }}
-                  >
-                    End Page
-                  </label>
-                  <input
-                    type="number"
-                    min={startPage}
-                    className="input-field"
-                    value={endPage}
-                    onChange={(e) =>
-                      setEndPage(Math.max(startPage, parseInt(e.target.value) || startPage))
-                    }
-                    style={{ padding: '0.5rem 0.75rem' }}
-                  />
-                </div>
-              </div>
+              <input
+                id="pdf-page-range"
+                type="text"
+                className="input-field"
+                value={pageRange}
+                onChange={(e) => setPageRange(e.target.value)}
+                placeholder="Example: 1-3, 5, 7-9"
+                autoComplete="off"
+                spellCheck={false}
+                style={{ padding: '0.5rem 0.75rem' }}
+              />
+              <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                Type single pages and ranges separated by commas. Example: 1-3, 5, 7-9
+              </span>
             </div>
           )}
 
