@@ -212,10 +212,14 @@ impl JobManager {
 
                     match result {
                         Ok(output) => {
+                            let input_size_bytes = sum_file_sizes(&request.input_files);
+                            let output_size_bytes = sum_file_sizes(&output.output_files);
                             let job_result = JobResult {
                                 output_files: output.output_files,
                                 duration_ms,
                                 per_file_errors: output.per_file_errors,
+                                input_size_bytes,
+                                output_size_bytes,
                             };
                             job.state = JobState::Completed;
                             job.progress.overall_percent = 100;
@@ -310,4 +314,12 @@ impl JobManager {
             job_arc.write().await.state = state;
         }
     }
+}
+
+fn sum_file_sizes(paths: &[std::path::PathBuf]) -> u64 {
+    paths
+        .iter()
+        .filter_map(|path| std::fs::metadata(path).ok())
+        .map(|meta| meta.len())
+        .sum()
 }

@@ -164,6 +164,8 @@ async function processWebImageJob(job: Job) {
   const outputFiles: string[] = [];
   const outputNames = new Set<string>();
   const perFileErrors: { input_file: string; message: string }[] = [];
+  let inputSizeBytes = 0;
+  let outputSizeBytes = 0;
   for (const [index, inputName] of job.input_files.entries()) {
     if (isWebJobCancelled(job)) return;
     const input = webFiles.get(inputName);
@@ -193,6 +195,8 @@ async function processWebImageJob(job: Job) {
           outputName = `${stem} (${suffix})${extension}`;
         }
         outputNames.add(outputName);
+        inputSizeBytes += input.size;
+        outputSizeBytes += result.blob.size;
         const resultId = `${job.id}-${index}-${crypto.randomUUID()}`;
         webResults.set(resultId, { blob: result.blob, fileName: outputName });
         outputFiles.push(resultId);
@@ -230,6 +234,8 @@ async function processWebImageJob(job: Job) {
     output_files: outputFiles,
     duration_ms: Math.round(performance.now() - startedAt),
     per_file_errors: perFileErrors,
+    input_size_bytes: inputSizeBytes,
+    output_size_bytes: outputSizeBytes,
   };
   emitWebJobEvent({ type: "job_completed", id: job.id, result: job.result });
 }
