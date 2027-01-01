@@ -60,6 +60,8 @@ const OPERATION_LABELS: Record<string, string> = {
   'image.png_to_jpg': 'PNG → JPG',
   'image.compress': 'Compress Image',
   'image.to_webp': 'Convert to WebP',
+  'image.webp_to_png': 'WebP → PNG',
+  'image.webp_to_jpg': 'WebP → JPG',
   'image.to_avif': 'Convert to AVIF',
   'image.demo_convert': 'Browser Image Conversion',
   'pdf.merge': 'Merge PDFs',
