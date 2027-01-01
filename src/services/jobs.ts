@@ -1,6 +1,11 @@
 import { JobId, JobRequest, Job, JobEvent } from "../types/job";
 import { isTauri } from "../utils/platform";
-import { compressImageClientSide, convertImageClientSide, triggerBlobDownload } from "../utils/webConverter";
+import {
+  compressImageClientSide,
+  convertImageClientSide,
+  convertImagesToPdfClientSide,
+  triggerBlobDownload,
+} from "../utils/webConverter";
 import { trackAnalyticsEvent, TrackedOperation } from "./analytics";
 
 // In-memory store for web mode execution
@@ -144,7 +149,7 @@ export const jobsService = {
 async function processWebImageJob(job: Job) {
   const startedAt = performance.now();
   const operation = WEB_OPERATIONS[job.tool_id];
-  if (!operation || job.input_files.length === 0) {
+  if ((!operation && job.tool_id !== "pdf.images_to_pdf") || job.input_files.length === 0) {
     job.state = "failed";
     job.completed_at = new Date().toISOString();
     job.error = {
@@ -166,57 +171,100 @@ async function processWebImageJob(job: Job) {
   const perFileErrors: { input_file: string; message: string }[] = [];
   let inputSizeBytes = 0;
   let outputSizeBytes = 0;
-  for (const [index, inputName] of job.input_files.entries()) {
-    if (isWebJobCancelled(job)) return;
-    const input = webFiles.get(inputName);
-    if (!input) {
-      perFileErrors.push({ input_file: inputName, message: "The selected file is no longer available in this browser session." });
-    } else {
-      try {
-        const quality = typeof job.options.jpeg_quality === "number"
-          ? job.options.jpeg_quality
-          : 75;
-        let result: Awaited<ReturnType<typeof convertImageClientSide>>;
-        if (job.tool_id === "image.compress") {
-          result = await compressImageClientSide(input, quality);
-        } else {
-          const format = IMAGE_FORMATS[job.tool_id];
-          if (!format) throw new Error("No browser conversion is registered for this operation.");
-          result = await convertImageClientSide(input, format, quality / 100);
-        }
-        if (isWebJobCancelled(job)) return;
-        let outputName = result.fileName;
-        if (outputNames.has(outputName)) {
-          const extensionIndex = outputName.lastIndexOf(".");
-          const stem = extensionIndex > 0 ? outputName.slice(0, extensionIndex) : outputName;
-          const extension = extensionIndex > 0 ? outputName.slice(extensionIndex) : "";
-          let suffix = 2;
-          while (outputNames.has(`${stem} (${suffix})${extension}`)) suffix += 1;
-          outputName = `${stem} (${suffix})${extension}`;
-        }
-        outputNames.add(outputName);
-        inputSizeBytes += input.size;
-        outputSizeBytes += result.blob.size;
-        const resultId = `${job.id}-${index}-${crypto.randomUUID()}`;
-        webResults.set(resultId, { blob: result.blob, fileName: outputName });
-        outputFiles.push(resultId);
-        trackAnalyticsEvent("operation_completed", operation);
-      } catch (error) {
-        perFileErrors.push({
-          input_file: input.name,
-          message: error instanceof Error ? error.message : String(error),
-        });
-      }
+  if (job.tool_id === "pdf.images_to_pdf") {
+    const inputs = job.input_files
+      .map((inputName) => webFiles.get(inputName))
+      .filter((file): file is File => Boolean(file));
+
+    if (inputs.length === 0) {
+      job.completed_at = new Date().toISOString();
+      job.state = "failed";
+      job.error = { message: "The selected images are no longer available in this browser session.", recoverable: false };
+      emitWebJobEvent({ type: "job_failed", id: job.id, error: job.error });
+      return;
     }
 
-    job.progress.files_done = index + 1;
-    job.progress.overall_percent = Math.round(((index + 1) / job.input_files.length) * 100);
-    job.progress.current_file = input?.name ?? inputName;
-    emitWebJobEvent({
-      type: "progress_updated",
-      id: job.id,
-      progress: { ...job.progress },
-    });
+    try {
+      job.progress.files_done = 0;
+      job.progress.overall_percent = 20;
+      job.progress.current_file = `${inputs.length} image${inputs.length === 1 ? "" : "s"}`;
+      emitWebJobEvent({ type: "progress_updated", id: job.id, progress: { ...job.progress } });
+
+      const result = await convertImagesToPdfClientSide(inputs);
+      if (isWebJobCancelled(job)) return;
+
+      inputSizeBytes = inputs.reduce((total, file) => total + file.size, 0);
+      outputSizeBytes = result.blob.size;
+      const resultId = `${job.id}-0-${crypto.randomUUID()}`;
+      webResults.set(resultId, { blob: result.blob, fileName: result.fileName });
+      outputFiles.push(resultId);
+
+      job.progress.files_done = inputs.length;
+      job.progress.overall_percent = 100;
+      job.progress.current_file = result.fileName;
+    } catch (error) {
+      job.completed_at = new Date().toISOString();
+      job.state = "failed";
+      job.error = {
+        message: error instanceof Error ? error.message : String(error),
+        recoverable: false,
+      };
+      emitWebJobEvent({ type: "job_failed", id: job.id, error: job.error });
+      return;
+    }
+  } else {
+    for (const [index, inputName] of job.input_files.entries()) {
+      if (isWebJobCancelled(job)) return;
+      const input = webFiles.get(inputName);
+      if (!input) {
+        perFileErrors.push({ input_file: inputName, message: "The selected file is no longer available in this browser session." });
+      } else {
+        try {
+          const quality = typeof job.options.jpeg_quality === "number"
+            ? job.options.jpeg_quality
+            : 75;
+          let result: Awaited<ReturnType<typeof convertImageClientSide>>;
+          if (job.tool_id === "image.compress") {
+            result = await compressImageClientSide(input, quality);
+          } else {
+            const format = IMAGE_FORMATS[job.tool_id];
+            if (!format) throw new Error("No browser conversion is registered for this operation.");
+            result = await convertImageClientSide(input, format, quality / 100);
+          }
+          if (isWebJobCancelled(job)) return;
+          let outputName = result.fileName;
+          if (outputNames.has(outputName)) {
+            const extensionIndex = outputName.lastIndexOf(".");
+            const stem = extensionIndex > 0 ? outputName.slice(0, extensionIndex) : outputName;
+            const extension = extensionIndex > 0 ? outputName.slice(extensionIndex) : "";
+            let suffix = 2;
+            while (outputNames.has(`${stem} (${suffix})${extension}`)) suffix += 1;
+            outputName = `${stem} (${suffix})${extension}`;
+          }
+          outputNames.add(outputName);
+          inputSizeBytes += input.size;
+          outputSizeBytes += result.blob.size;
+          const resultId = `${job.id}-${index}-${crypto.randomUUID()}`;
+          webResults.set(resultId, { blob: result.blob, fileName: outputName });
+          outputFiles.push(resultId);
+          trackAnalyticsEvent("operation_completed", operation);
+        } catch (error) {
+          perFileErrors.push({
+            input_file: input.name,
+            message: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
+
+      job.progress.files_done = index + 1;
+      job.progress.overall_percent = Math.round(((index + 1) / job.input_files.length) * 100);
+      job.progress.current_file = input?.name ?? inputName;
+      emitWebJobEvent({
+        type: "progress_updated",
+        id: job.id,
+        progress: { ...job.progress },
+      });
+    }
   }
 
   if (isWebJobCancelled(job)) return;

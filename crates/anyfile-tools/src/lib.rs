@@ -34,6 +34,7 @@ pub fn register_tools(registry: &mut ToolRegistry) {
     // ── PDF ──────────────────────────────────────────────────────────────
     registry.register(pdf::PdfMerge::new());
     registry.register(pdf::PdfSplit::new());
+    registry.register(pdf::ImagesToPdf::new());
 
     // ── Video ────────────────────────────────────────────────────────────
     registry.register(video::ExtractAudio::new());

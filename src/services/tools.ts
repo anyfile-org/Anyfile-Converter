@@ -66,6 +66,15 @@ export const BUILTIN_TOOLS: ToolMetadata[] = [
     requires_engine: "built_in",
   },
   {
+    id: "pdf.images_to_pdf",
+    name: "Images to PDF",
+    description: "Combine selected images into a PDF, one image per page",
+    category: "pdf",
+    input_extensions: ["jpg", "jpeg", "png", "webp", "avif"],
+    output_extension: "pdf",
+    requires_engine: "built_in",
+  },
+  {
     id: "video.extract_audio",
     name: "Extract Audio",
     description: "Extract audio track from video files using FFmpeg",
@@ -100,6 +109,7 @@ const WEB_SUPPORTED_TOOL_IDS = new Set([
   "image.to_webp",
   "image.to_avif",
   "image.compress",
+  "pdf.images_to_pdf",
 ]);
 
 export const toolsService = {

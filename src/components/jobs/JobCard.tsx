@@ -13,6 +13,7 @@ const TOOL_NAMES: Record<string, string> = {
   'image.compress': 'Compress Image',
   'pdf.merge': 'Merge PDFs',
   'pdf.split': 'Split PDF',
+  'pdf.images_to_pdf': 'Images to PDF',
   'archive.create_zip': 'Create ZIP',
   'archive.extract_zip': 'Extract ZIP',
   'video.extract_audio': 'Extract Audio',

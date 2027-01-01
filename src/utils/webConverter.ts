@@ -114,3 +114,93 @@ export const triggerBlobDownload = (blob: Blob, fileName: string) => {
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 };
+
+export const convertImagesToPdfClientSide = async (
+  files: File[]
+): Promise<WebConversionResult> => {
+  if (files.length === 0) {
+    throw new Error('Select at least one image to create a PDF.');
+  }
+
+  const { jsPDF } = await import('jspdf');
+  let pdf: InstanceType<typeof jsPDF> | null = null;
+
+  for (const [index, file] of files.entries()) {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        resolve(img);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error(`Failed to load image: ${file.name}`));
+      };
+      img.src = url;
+    });
+
+    const width = image.naturalWidth || image.width;
+    const height = image.naturalHeight || image.height;
+    if (!width || !height) {
+      throw new Error(`Image has invalid dimensions: ${file.name}`);
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    if (!context) {
+      throw new Error('Failed to create canvas context');
+    }
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, width, height);
+    context.drawImage(image, 0, 0);
+
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+    const pageWidth = 595.28;
+    const pageHeight = 841.89;
+    const margin = 36;
+    const availableWidth = pageWidth - margin * 2;
+    const availableHeight = pageHeight - margin * 2;
+    const aspect = width / height;
+    const fitted =
+      availableWidth / availableHeight > aspect
+        ? { width: availableHeight * aspect, height: availableHeight }
+        : { width: availableWidth, height: availableWidth / aspect };
+
+    if (!pdf) {
+      pdf = new jsPDF({ unit: 'pt', format: 'a4', orientation: 'portrait', compress: true });
+    } else {
+      pdf.addPage('a4', 'portrait');
+    }
+
+    pdf.addImage(
+      dataUrl,
+      'JPEG',
+      (pageWidth - fitted.width) / 2,
+      (pageHeight - fitted.height) / 2,
+      fitted.width,
+      fitted.height,
+      `image-${index + 1}`,
+      'FAST'
+    );
+  }
+
+  if (!pdf) {
+    throw new Error('No PDF document was created.');
+  }
+
+  const blob = pdf.output('blob');
+  const baseName = files[0].name.includes('.')
+    ? files[0].name.substring(0, files[0].name.lastIndexOf('.'))
+    : files[0].name;
+  const fileName = files.length === 1 ? `${baseName}.pdf` : 'images.pdf';
+
+  return {
+    blob,
+    fileName,
+    mimeType: 'application/pdf',
+    size: blob.size,
+  };
+};
